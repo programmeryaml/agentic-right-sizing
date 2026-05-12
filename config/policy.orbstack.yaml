@@ -1,0 +1,11 @@
+max_downsize_percent: 20
+min_confidence: 0.6
+exclude_namespaces:
+  - kube-system
+  - ingress
+  - rs-test-monitoring
+exclude_name_patterns:
+  - "db"
+  - "postgres"
+  - "mysql"
+stateless_only: true
