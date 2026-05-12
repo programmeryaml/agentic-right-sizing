@@ -1,0 +1,29 @@
+name: right-sizing-agent
+
+on:
+  workflow_dispatch:
+
+jobs:
+  evaluate-and-propose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: Run lint and tests
+        run: |
+          ruff check .
+          mypy src
+          pytest
+
+      - name: Dry-run recommendation generation
+        run: |
+          python -m src.app.cli --dry-run

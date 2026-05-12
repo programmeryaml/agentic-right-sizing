@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: rs-test-app
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+      - name: worker
+        resources:
+          requests:
+            cpu: 320m
+            memory: 307Mi
+          limits:
+            cpu: 480m
+            memory: 460Mi

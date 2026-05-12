@@ -1,0 +1,3 @@
+lookback_days: 14
+cpu_p95_query: "histogram_quantile(0.95, sum(rate(container_cpu_usage_seconds_total[5m])) by (le, namespace, pod))"
+memory_p95_query: "histogram_quantile(0.95, sum(container_memory_working_set_bytes) by (le, namespace, pod))"

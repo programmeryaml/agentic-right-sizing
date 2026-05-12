@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TypedDict
+
+
+class PolicyConfig(TypedDict):
+    max_downsize_percent: int
+    min_confidence: float
+    exclude_namespaces: list[str]
+    exclude_name_patterns: list[str]
+    stateless_only: bool
+
+
+@dataclass(frozen=True)
+class DeploymentMetrics:
+    namespace: str
+    name: str
+    is_stateless: bool
+    has_hpa: bool
+    current_replicas: int
+    cpu_request_millicores: int
+    memory_request_mib: int
+    cpu_limit_millicores: int
+    memory_limit_mib: int
+    cpu_p95_millicores: int
+    memory_p95_mib: int
+    sample_days: int
+    cpu_variance: float
+    memory_variance: float
+
+
+@dataclass(frozen=True)
+class ClusterDeployment:
+    namespace: str
+    name: str
+    is_stateless: bool
+    has_hpa: bool
+    current_replicas: int
+    cpu_request_millicores: int
+    memory_request_mib: int
+    cpu_limit_millicores: int
+    memory_limit_mib: int
+
+
+@dataclass(frozen=True)
+class ScoreResult:
+    score: int
+    grade: str
+    confidence: float
+    rationale: list[str]
+
+
+@dataclass(frozen=True)
+class Recommendation:
+    namespace: str
+    name: str
+    apply_change: bool
+    proposed_cpu_request_millicores: int
+    proposed_memory_request_mib: int
+    proposed_cpu_limit_millicores: int
+    proposed_memory_limit_mib: int
+    proposed_replicas: int
+    rationale: list[str]
+
+
+@dataclass(frozen=True)
+class Policy:
+    max_downsize_percent: int
+    min_confidence: float
+    exclude_namespaces: list[str]
+    exclude_name_patterns: list[str]
+    stateless_only: bool
+
+    @staticmethod
+    def from_dict(raw: PolicyConfig) -> Policy:
+        return Policy(
+            max_downsize_percent=raw["max_downsize_percent"],
+            min_confidence=raw["min_confidence"],
+            exclude_namespaces=raw["exclude_namespaces"],
+            exclude_name_patterns=raw["exclude_name_patterns"],
+            stateless_only=raw["stateless_only"],
+        )

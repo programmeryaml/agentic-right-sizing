@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rs-load
+  namespace: rs-test-app
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load
+          image: curlimages/curl:8.8.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              end=$((SECONDS+300))
+              while [ "$SECONDS" -lt "$end" ]; do
+                curl -sS http://api.rs-test-app.svc.cluster.local >/dev/null
+                curl -sS http://worker.rs-test-app.svc.cluster.local >/dev/null
+              done
