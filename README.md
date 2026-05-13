@@ -50,6 +50,12 @@ python3 -m src.app.cli --write-patches --open-pr --allowed-repo https://github.c
 pytest
 ```
 
+6. View generated dashboard artifacts after any run:
+
+```bash
+open artifacts/dashboard/latest.html
+```
+
 ## OrbStack Test Notes
 
 1. Ensure kubectl context points to OrbStack:
@@ -100,6 +106,17 @@ The real-cluster mode discovers deployments and resources from kubectl, then
 queries Prometheus by namespace and deployment pod prefix. If Prometheus query
 fails for a deployment, the adapter keeps sizing conservative by using current
 request values and low confidence.
+
+## Dashboard Output
+
+The CLI now generates a local dashboard for each run:
+
+- Latest HTML: `artifacts/dashboard/latest.html`
+- Latest JSON: `artifacts/dashboard/latest.json`
+- History HTML: `artifacts/dashboard/run-<timestamp>.html`
+- History JSON: `artifacts/dashboard/run-<timestamp>.json`
+
+You can change output location with `--dashboard-dir`.
 
 ## Security Guardrail: GitHub Repo Allowlist
 

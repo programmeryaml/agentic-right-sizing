@@ -65,6 +65,41 @@ class Recommendation:
 
 
 @dataclass(frozen=True)
+class DashboardRecord:
+    namespace: str
+    name: str
+    status: str
+    reason: str
+    grade: str
+    score: int
+    confidence: float
+    current_replicas: int
+    proposed_replicas: int
+    current_cpu_request_millicores: int
+    proposed_cpu_request_millicores: int
+    current_memory_request_mib: int
+    proposed_memory_request_mib: int
+    current_cpu_limit_millicores: int
+    proposed_cpu_limit_millicores: int
+    current_memory_limit_mib: int
+    proposed_memory_limit_mib: int
+    cpu_p95_millicores: int
+    memory_p95_mib: int
+
+
+@dataclass(frozen=True)
+class DashboardReport:
+    generated_at_utc: str
+    use_cluster: bool
+    policy_path: str
+    base_branch: str
+    reviewers: list[str]
+    allowed_repos: list[str]
+    pr_url: str | None
+    records: list[DashboardRecord]
+
+
+@dataclass(frozen=True)
 class Policy:
     max_downsize_percent: int
     min_confidence: float

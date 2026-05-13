@@ -13,7 +13,8 @@ from src.adapters.github_adapter import GitHubAdapter
 from src.adapters.kubernetes_adapter import KubernetesAdapter, KubernetesSettings
 from src.adapters.kustomize_adapter import KustomizeAdapter
 from src.adapters.prometheus_adapter import PrometheusAdapter, PrometheusSettings
-from src.domain.models import Policy, PolicyConfig
+from src.domain.models import DashboardReport, Policy, PolicyConfig
+from src.reporting.dashboard import write_dashboard_artifacts
 from src.workflows.right_sizing_workflow import RightSizingWorkflow
 
 
@@ -24,6 +25,11 @@ def _parse_args() -> argparse.Namespace:
         "--manifest-root",
         default="manifests/overlays",
         help="Root directory for kustomize overlays",
+    )
+    parser.add_argument(
+        "--dashboard-dir",
+        default="artifacts/dashboard",
+        help="Output directory for dashboard artifacts",
     )
     parser.add_argument(
         "--prom-url",
@@ -110,6 +116,7 @@ def main() -> None:
     policy = _load_policy(args.policy)
     repo_path = Path.cwd()
     manifest_root = Path(args.manifest_root)
+    dashboard_dir = Path(args.dashboard_dir)
     allowed_repos = _resolve_allowed_repos(args.allowed_repos)
 
     prometheus = PrometheusAdapter(
@@ -144,6 +151,7 @@ def main() -> None:
     print(json.dumps(summary, indent=2))
 
     changed = [r for r in output.recommendations if r.apply_change]
+    pr_url: str | None = None
 
     if args.write_patches and changed:
         for rec in changed:
@@ -157,9 +165,7 @@ def main() -> None:
         print(output.pr_payload["body"])
         print("\nPatches:\n")
         print(json.dumps(output.patches, indent=2))
-        return
-
-    if args.open_pr:
+    if args.open_pr and not args.dry_run:
         if not args.write_patches:
             raise ValueError("--open-pr requires --write-patches to create file changes.")
         branch_suffix = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
@@ -174,6 +180,20 @@ def main() -> None:
             allowed_repos=allowed_repos,
         )
         print(f"PR result: {pr_url}")
+
+    report = DashboardReport(
+        generated_at_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        use_cluster=args.real_cluster,
+        policy_path=args.policy,
+        base_branch=args.base_branch,
+        reviewers=args.reviewers,
+        allowed_repos=allowed_repos,
+        pr_url=pr_url,
+        records=output.dashboard_records,
+    )
+    latest_html, history_html = write_dashboard_artifacts(report=report, output_dir=dashboard_dir)
+    print(f"Dashboard latest: {latest_html}")
+    print(f"Dashboard run: {history_html}")
 
 
 if __name__ == "__main__":
