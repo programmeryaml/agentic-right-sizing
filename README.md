@@ -41,7 +41,7 @@ python3 -m src.app.cli --real-cluster --prom-url http://localhost:9090 --dry-run
 4. Write Kustomize patches and open PR:
 
 ```bash
-python3 -m src.app.cli --write-patches --open-pr --reviewer platform-owner
+python3 -m src.app.cli --write-patches --open-pr --allowed-repo https://github.com/your-org/your-repo.git --reviewer platform-owner
 ```
 
 5. Run tests:
@@ -76,7 +76,7 @@ from recommendations during local testing.
 4. Open PR from the real test run (requires git remote + gh auth):
 
 ```bash
-OPEN_PR=1 REVIEWER=dummy ./scripts/run_real_test.sh
+OPEN_PR=1 ALLOWED_REPO=https://github.com/programmeryaml/agentic-right-sizing.git REVIEWER=dummy ./scripts/run_real_test.sh
 ```
 
 5. Tear down test environment:
@@ -100,3 +100,26 @@ The real-cluster mode discovers deployments and resources from kubectl, then
 queries Prometheus by namespace and deployment pod prefix. If Prometheus query
 fails for a deployment, the adapter keeps sizing conservative by using current
 request values and low confidence.
+
+## Security Guardrail: GitHub Repo Allowlist
+
+PR operations are denied unless the local `origin` remote matches an explicit
+allowlist.
+
+- CLI option: `--allowed-repo` (can be repeated)
+- Environment option: `RS_ALLOWED_REPOS` (comma-separated)
+
+Examples:
+
+```bash
+python3 -m src.app.cli \
+	--write-patches \
+	--open-pr \
+	--allowed-repo https://github.com/programmeryaml/agentic-right-sizing.git \
+	--reviewer dummy
+```
+
+```bash
+RS_ALLOWED_REPOS=https://github.com/programmeryaml/agentic-right-sizing.git \
+python3 -m src.app.cli --write-patches --open-pr --reviewer dummy
+```

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from urllib.parse import urlparse
 
 from src.domain.models import Recommendation, ScoreResult
 
@@ -68,7 +69,10 @@ class GitHubAdapter:
         title: str,
         body: str,
         reviewers: list[str],
+        allowed_repos: list[str],
     ) -> str:
+        self.ensure_origin_allowed(repo_path=repo_path, allowed_repos=allowed_repos)
+
         self._run_git(repo_path, ["checkout", "-b", branch_name])
         self._run_git(repo_path, ["add", "."])
 
@@ -113,6 +117,49 @@ class GitHubAdapter:
             )
 
         return pr_url
+
+    def ensure_origin_allowed(self, repo_path: Path, allowed_repos: list[str]) -> None:
+        if not allowed_repos:
+            raise ValueError(
+                "No allowed repositories configured. Use --allowed-repo or RS_ALLOWED_REPOS."
+            )
+
+        origin_proc = self._run_git(repo_path, ["remote", "get-url", "origin"])
+        origin_raw = origin_proc.stdout.strip()
+        if not origin_raw:
+            raise ValueError("Git origin remote is not configured.")
+
+        origin_normalized = self._normalize_repo(origin_raw)
+        allowed_normalized = {self._normalize_repo(url) for url in allowed_repos if url.strip()}
+        if origin_normalized not in allowed_normalized:
+            allowed_list = ", ".join(sorted(allowed_normalized))
+            raise PermissionError(
+                "Origin repository is not in allowlist. "
+                f"origin={origin_normalized}; allowed=[{allowed_list}]"
+            )
+
+    @staticmethod
+    def _normalize_repo(url: str) -> str:
+        cleaned = url.strip()
+        if cleaned.endswith(".git"):
+            cleaned = cleaned[:-4]
+
+        if cleaned.startswith("git@") and ":" in cleaned:
+            host_part, path_part = cleaned.split(":", maxsplit=1)
+            host = host_part.replace("git@", "", 1)
+            return f"{host}/{path_part.strip('/')}"
+
+        if cleaned.startswith("ssh://"):
+            parsed = urlparse(cleaned)
+            host = parsed.hostname or ""
+            path = parsed.path.strip("/")
+            return f"{host}/{path}"
+
+        parsed = urlparse(cleaned)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.netloc}/{parsed.path.strip('/')}"
+
+        return cleaned.strip("/")
 
     @staticmethod
     def _run_git(repo_path: Path, args: list[str]) -> subprocess.CompletedProcess[str]:

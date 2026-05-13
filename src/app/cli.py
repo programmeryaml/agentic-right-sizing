@@ -74,6 +74,13 @@ def _parse_args() -> argparse.Namespace:
         help="GitHub reviewer handle, can be repeated",
     )
     parser.add_argument(
+        "--allowed-repo",
+        dest="allowed_repos",
+        action="append",
+        default=[],
+        help="Permitted GitHub repo URL for PR operations; can be repeated",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print results instead of creating PR",
@@ -88,11 +95,22 @@ def _load_policy(path: str) -> Policy:
     return Policy.from_dict(cast(PolicyConfig, raw))
 
 
+def _resolve_allowed_repos(cli_repos: list[str]) -> list[str]:
+    env_repos = [
+        part.strip()
+        for part in os.getenv("RS_ALLOWED_REPOS", "").split(",")
+        if part.strip()
+    ]
+    merged = [*cli_repos, *env_repos]
+    return [repo for repo in merged if repo.strip()]
+
+
 def main() -> None:
     args = _parse_args()
     policy = _load_policy(args.policy)
     repo_path = Path.cwd()
     manifest_root = Path(args.manifest_root)
+    allowed_repos = _resolve_allowed_repos(args.allowed_repos)
 
     prometheus = PrometheusAdapter(
         PrometheusSettings(
@@ -153,6 +171,7 @@ def main() -> None:
             title=output.pr_payload["title"],
             body=output.pr_payload["body"],
             reviewers=args.reviewers,
+            allowed_repos=allowed_repos,
         )
         print(f"PR result: {pr_url}")
 
