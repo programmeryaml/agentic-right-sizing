@@ -12,6 +12,7 @@ BASE_BRANCH="${BASE_BRANCH:-main}"
 OPEN_PR="${OPEN_PR:-0}"
 RELEASE_NAME="${RELEASE_NAME:-rs-kube-prom}"
 POLICY_PATH="${POLICY_PATH:-config/policy.orbstack.yaml}"
+ALLOWED_REPO="${ALLOWED_REPO:-}"
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -66,6 +67,10 @@ python3 -m src.app.cli \
 
 if [ "$OPEN_PR" = "1" ]; then
   require_cmd gh
+  if [ -z "$ALLOWED_REPO" ]; then
+    echo "ALLOWED_REPO is required when OPEN_PR=1" >&2
+    exit 1
+  fi
   git remote get-url origin >/dev/null
   python3 -m src.app.cli \
     --policy "$POLICY_PATH" \
@@ -77,6 +82,7 @@ if [ "$OPEN_PR" = "1" ]; then
     --write-patches \
     --open-pr \
     --base-branch "$BASE_BRANCH" \
+    --allowed-repo "$ALLOWED_REPO" \
     --reviewer "$REVIEWER"
 fi
 

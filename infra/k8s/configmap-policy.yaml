@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: policy
+  namespace: right-sizing
+data:
+  policy.yaml: |
+    max_downsize_percent: 20
+    min_confidence: 0.6
+    exclude_namespaces:
+      - kube-system
+      - ingress
+      - right-sizing
+    exclude_name_patterns:
+      - "db"
+      - "postgres"
+      - "mysql"
+    stateless_only: true

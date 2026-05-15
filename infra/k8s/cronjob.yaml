@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: right-sizing
+  namespace: right-sizing
+spec:
+  # Every 6 hours. Use "*/5 * * * *" for quick testing.
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: right-sizing
+          restartPolicy: Never
+          volumes:
+            - name: policy
+              configMap:
+                name: policy
+            - name: artifacts
+              persistentVolumeClaim:
+                claimName: dashboard-artifacts
+          containers:
+            - name: right-sizing
+              # Replace with your registry image after pushing, e.g.:
+              # image: ghcr.io/yourorg/right-sizing:latest
+              image: right-sizing:latest
+              imagePullPolicy: IfNotPresent
+              args:
+                - "--policy"
+                - "/app/config/policy.yaml"
+                - "--real-cluster"
+                - "--prom-url"
+                - "$(RS_PROM_URL)"
+                - "--sample-days"
+                - "14"
+                - "--dashboard-dir"
+                - "/app/artifacts/dashboard"
+                - "--dry-run"
+              env:
+                - name: RS_PROM_URL
+                  value: "http://rs-kube-prom-kube-promethe-prometheus.rs-test-monitoring:9090"
+                # Uncomment to supply a Prometheus bearer token from a Secret:
+                # - name: RS_PROM_BEARER_TOKEN
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: prom-token
+                #       key: token
+                # --- GitHub integration ---
+                # Required for `gh pr create` and `git push`.
+                # Create the Secret first:
+                #   kubectl create secret generic github-token -n right-sizing \
+                #     --from-literal=token=ghp_YOUR_PAT
+                # - name: GITHUB_TOKEN
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: github-token
+                #       key: token
+                # Git identity used for the automated commit (no real email needed).
+                # - name: GIT_AUTHOR_NAME
+                #   value: "right-sizing-bot"
+                # - name: GIT_AUTHOR_EMAIL
+                #   value: "right-sizing-bot@users.noreply.github.com"
+                # - name: GIT_COMMITTER_NAME
+                #   value: "right-sizing-bot"
+                # - name: GIT_COMMITTER_EMAIL
+                #   value: "right-sizing-bot@users.noreply.github.com"
+              volumeMounts:
+                - name: policy
+                  mountPath: /app/config
+                  readOnly: true
+                - name: artifacts
+                  mountPath: /app/artifacts/dashboard
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi

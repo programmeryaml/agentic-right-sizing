@@ -94,3 +94,92 @@ def recommend(metrics: DeploymentMetrics, score: ScoreResult, policy: Policy) ->
         proposed_replicas=proposed_replicas,
         rationale=rationale,
     )
+
+
+def recommend_krr_simple(
+    metrics: DeploymentMetrics,
+    policy: Policy,
+    *,
+    cpu_percentile: int = 95,
+    memory_buffer_percent: int = 15,
+    cpu_min_millicores: int = 10,
+    memory_min_mib: int = 100,
+    points_required: int = 100,
+    allow_hpa: bool = False,
+) -> Recommendation:
+    excluded, reason = is_excluded(metrics, policy)
+    if excluded:
+        return Recommendation(
+            namespace=metrics.namespace,
+            name=metrics.name,
+            apply_change=False,
+            proposed_cpu_request_millicores=metrics.cpu_request_millicores,
+            proposed_memory_request_mib=metrics.memory_request_mib,
+            proposed_cpu_limit_millicores=metrics.cpu_limit_millicores,
+            proposed_memory_limit_mib=metrics.memory_limit_mib,
+            proposed_replicas=metrics.current_replicas,
+            rationale=[reason],
+        )
+
+    if not allow_hpa and metrics.has_hpa:
+        return Recommendation(
+            namespace=metrics.namespace,
+            name=metrics.name,
+            apply_change=False,
+            proposed_cpu_request_millicores=metrics.cpu_request_millicores,
+            proposed_memory_request_mib=metrics.memory_request_mib,
+            proposed_cpu_limit_millicores=metrics.cpu_limit_millicores,
+            proposed_memory_limit_mib=metrics.memory_limit_mib,
+            proposed_replicas=metrics.current_replicas,
+            rationale=["HPA detected; skipping krr-simple recommendation."],
+        )
+
+    if metrics.sample_days * 24 < points_required:
+        return Recommendation(
+            namespace=metrics.namespace,
+            name=metrics.name,
+            apply_change=False,
+            proposed_cpu_request_millicores=metrics.cpu_request_millicores,
+            proposed_memory_request_mib=metrics.memory_request_mib,
+            proposed_cpu_limit_millicores=metrics.cpu_limit_millicores,
+            proposed_memory_limit_mib=metrics.memory_limit_mib,
+            proposed_replicas=metrics.current_replicas,
+            rationale=["Not enough data points for krr-simple recommendation."],
+        )
+
+    del cpu_percentile  # CPU percentile is currently represented by cpu_p95_millicores.
+    cpu_request = max(cpu_min_millicores, metrics.cpu_p95_millicores)
+    memory_peak = metrics.memory_max_mib if metrics.memory_max_mib > 0 else metrics.memory_p95_mib
+    memory_request = max(memory_min_mib, round(memory_peak * (1 + memory_buffer_percent / 100)))
+
+    # Keep limits bounded in current model shape while preserving krr-simple requests logic.
+    cpu_limit = max(cpu_request, metrics.cpu_limit_millicores)
+    memory_limit = max(memory_request, metrics.memory_limit_mib)
+
+    changed = any(
+        [
+            cpu_request != metrics.cpu_request_millicores,
+            memory_request != metrics.memory_request_mib,
+            cpu_limit != metrics.cpu_limit_millicores,
+            memory_limit != metrics.memory_limit_mib,
+        ]
+    )
+
+    rationale = [
+        "krr-simple formula applied: cpu=request@95p, memory=max+buffer.",
+        f"Floors applied: cpu>={cpu_min_millicores}m, memory>={memory_min_mib}Mi.",
+    ]
+    if not changed:
+        rationale.insert(0, "No change detected under krr-simple formula.")
+
+    return Recommendation(
+        namespace=metrics.namespace,
+        name=metrics.name,
+        apply_change=changed,
+        proposed_cpu_request_millicores=cpu_request,
+        proposed_memory_request_mib=memory_request,
+        proposed_cpu_limit_millicores=cpu_limit,
+        proposed_memory_limit_mib=memory_limit,
+        proposed_replicas=metrics.current_replicas,
+        rationale=rationale,
+    )
