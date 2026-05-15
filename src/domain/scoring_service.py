@@ -3,6 +3,28 @@ from __future__ import annotations
 from src.domain.models import DeploymentMetrics, ScoreResult
 
 
+def grade_thresholds_text() -> str:
+    return "A>=90, B>=80, C>=70, D>=60, F<60"
+
+
+def score_breakdown_lines(score: ScoreResult) -> list[str]:
+    return [
+        (
+            "Utilization (P95/request): "
+            f"cpu={score.cpu_utilization_ratio:.2f}, mem={score.memory_utilization_ratio:.2f}"
+        ),
+        (
+            "Penalties: "
+            f"waste={score.waste_penalty:.2f}, "
+            f"saturation={score.saturation_penalty:.2f}, "
+            f"variance={score.variance_penalty:.2f}, "
+            f"total={score.total_penalty:.2f}"
+        ),
+        f"Formula: score = clamp(round(100 - total_penalty), 0, 100) = {score.score}",
+        f"Grade thresholds: {grade_thresholds_text()}",
+    ]
+
+
 def _grade_from_score(score: int) -> str:
     if score >= 90:
         return "A"
@@ -50,7 +72,8 @@ def score_deployment(metrics: DeploymentMetrics) -> ScoreResult:
     confidence -= min(metrics.memory_variance * 0.2, 0.2)
     confidence = max(0.0, min(1.0, confidence))
 
-    raw_score = 100 - waste_penalty - saturation_penalty - variance_penalty
+    total_penalty = waste_penalty + saturation_penalty + variance_penalty
+    raw_score = 100 - total_penalty
     score = max(0, min(100, round(raw_score)))
     grade = _grade_from_score(score)
 
@@ -62,4 +85,58 @@ def score_deployment(metrics: DeploymentMetrics) -> ScoreResult:
         grade=grade,
         confidence=round(confidence, 2),
         rationale=rationale,
+        cpu_utilization_ratio=round(cpu_util, 4),
+        memory_utilization_ratio=round(mem_util, 4),
+        waste_penalty=round(waste_penalty, 4),
+        saturation_penalty=round(saturation_penalty, 4),
+        variance_penalty=round(variance_penalty, 4),
+        total_penalty=round(total_penalty, 4),
     )
+
+
+def krr_severity(
+    current_cpu_m: int,
+    recommended_cpu_m: int,
+    current_memory_mib: int,
+    recommended_memory_mib: int,
+) -> str:
+    cpu_diff = abs(current_cpu_m - recommended_cpu_m) / 1000
+    mem_diff = abs(current_memory_mib - recommended_memory_mib)
+
+    cpu_sev = (
+        "CRITICAL"
+        if cpu_diff >= 0.5
+        else "WARNING" if cpu_diff >= 0.25 else "OK" if cpu_diff >= 0.1 else "GOOD"
+    )
+    mem_sev = (
+        "CRITICAL"
+        if mem_diff >= 500
+        else "WARNING" if mem_diff >= 250 else "OK" if mem_diff >= 100 else "GOOD"
+    )
+    order = {"CRITICAL": 4, "WARNING": 3, "OK": 2, "GOOD": 1}
+    return cpu_sev if order[cpu_sev] >= order[mem_sev] else mem_sev
+
+
+def krr_score_letter(score: int) -> str:
+    if score < 30:
+        return "F"
+    if score < 55:
+        return "D"
+    if score < 70:
+        return "C"
+    if score < 90:
+        return "B"
+    return "A"
+
+
+def krr_aggregate_score(severities: list[str]) -> tuple[int, str]:
+    if not severities:
+        return 0, "F"
+    cost = 0.0
+    for sev in severities:
+        if sev == "CRITICAL":
+            cost += 1.0
+        elif sev == "WARNING":
+            cost += 0.7
+    score = int((len(severities) - cost) / len(severities) * 100)
+    return score, krr_score_letter(score)

@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "pyyaml>=6.0",
+  "reportlab>=4.0",
+  "openpyxl>=3.1.0",
 ]
 
 [project.optional-dependencies]
@@ -14,6 +16,7 @@ dev = [
   "ruff>=0.6.0",
   "mypy>=1.11.0",
   "types-PyYAML>=6.0",
+  "types-reportlab>=4.0",
 ]
 
 [tool.ruff]
@@ -28,6 +31,11 @@ python_version = "3.11"
 strict = true
 warn_unused_ignores = true
 warn_redundant_casts = true
+ignore_missing_imports = false
+
+[[tool.mypy.overrides]]
+module = ["reportlab.*", "openpyxl.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

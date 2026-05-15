@@ -1,0 +1,154 @@
+# Validation workloads for grading score real-environment testing.
+#
+# These three deployments have intentionally mismatched requests vs actual usage
+# so you can predict which penalty fires and therefore which grade band to expect.
+#
+# Expected grades (with default 14-day window):
+#   idle-app      → C / D  (500m request, nginx real CPU ~5-15m → cpu_util ~0.01-0.03 → heavy waste)
+#   normal-app    → A / B  (50m request, nginx real CPU ~5-15m → cpu_util ~0.1-0.30 → light waste)
+#   saturated-app → F / D  (10m request, busybox CPU loop → cpu_util >> 1.0 → saturation)
+#
+# NOTE: Grade depends on how many days of data Prometheus has collected.
+# With < 7 days data, confidence drops but grade bands still hold for waste/saturation.
+# Wait at least 15 minutes after deploying before running validate_scoring_real.sh.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rs-test-validation
+---
+# idle-app: deliberately over-provisioned.
+# nginx serves no traffic → cpu usage ~5-15m against a 500m request
+# cpu_util ≈ 0.01-0.03 → waste_penalty ≈ (0.5-0.02)*30 ≈ 14.4
+# mem_util ≈ 0.02-0.08 → waste_penalty ≈ 12-14
+# Expected grade: C or D
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: idle-app
+  namespace: rs-test-validation
+  labels:
+    rs-test: grading-validation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: idle-app
+  template:
+    metadata:
+      labels:
+        app: idle-app
+    spec:
+      containers:
+        - name: idle-app
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1024Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: idle-app
+  namespace: rs-test-validation
+spec:
+  selector:
+    app: idle-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+# normal-app: request sized close to real nginx footprint.
+# cpu_request=50m, nginx idle CPU ~5-15m → cpu_util ≈ 0.1-0.3 (moderate waste)
+# mem_request=64Mi, nginx idle RSS ~8-20Mi → mem_util ≈ 0.12-0.31 (moderate waste)
+# With very low variance → total_penalty ≈ 12-24 → score 76-88 → grade B or C
+# Expected grade: B / C
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: normal-app
+  namespace: rs-test-validation
+  labels:
+    rs-test: grading-validation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: normal-app
+  template:
+    metadata:
+      labels:
+        app: normal-app
+    spec:
+      containers:
+        - name: normal-app
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: normal-app
+  namespace: rs-test-validation
+spec:
+  selector:
+    app: normal-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+# saturated-app: intentionally under-provisioned.
+# busybox runs a CPU-consuming loop so actual CPU >> 10m request
+# cpu_util >> 1.0 → saturation_penalty fires → grade F or D
+# Expected grade: F / D
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saturated-app
+  namespace: rs-test-validation
+  labels:
+    rs-test: grading-validation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saturated-app
+  template:
+    metadata:
+      labels:
+        app: saturated-app
+    spec:
+      containers:
+        - name: saturated-app
+          image: busybox:1.36
+          command:
+            - /bin/sh
+            - -c
+            - |
+              # Spin loop to keep CPU usage above the 10m request ceiling.
+              while true; do
+                dd if=/dev/zero of=/dev/null bs=4096 count=1024 2>/dev/null
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi

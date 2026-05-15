@@ -93,6 +93,10 @@ class PrometheusAdapter:
                 f"quantile_over_time(0.95, ({mem_series})[{self.settings.sample_days}d:5m])"
                 " / 1024 / 1024"
             ),
+            "memory_max": (
+                f"max_over_time(({mem_series})[{self.settings.sample_days}d:5m])"
+                " / 1024 / 1024"
+            ),
             "cpu_variance": (
                 f"stddev_over_time(({cpu_series})[{self.settings.sample_days}d:1h])"
                 " / clamp_min(avg_over_time("
@@ -117,12 +121,14 @@ class PrometheusAdapter:
             try:
                 cpu_p95 = max(1, round(self._query_scalar(queries["cpu_p95"])))
                 memory_p95 = max(1, round(self._query_scalar(queries["memory_p95"])))
+                memory_max = max(memory_p95, round(self._query_scalar(queries["memory_max"])))
                 cpu_var = max(0.0, self._query_scalar(queries["cpu_variance"]))
                 mem_var = max(0.0, self._query_scalar(queries["memory_variance"]))
             except (URLError, TimeoutError, ValueError, OSError):
                 # Preserve safety by skipping speculative downsizing when data is unavailable.
                 cpu_p95 = item.cpu_request_millicores
                 memory_p95 = item.memory_request_mib
+                memory_max = item.memory_request_mib
                 cpu_var = 1.0
                 mem_var = 1.0
 
@@ -142,6 +148,7 @@ class PrometheusAdapter:
                     sample_days=self.settings.sample_days,
                     cpu_variance=cpu_var,
                     memory_variance=mem_var,
+                    memory_max_mib=memory_max,
                 )
             )
 
@@ -164,6 +171,7 @@ class PrometheusAdapter:
                 sample_days=self.settings.sample_days,
                 cpu_variance=0.25,
                 memory_variance=0.20,
+                memory_max_mib=360,
             ),
             DeploymentMetrics(
                 namespace="payments",
@@ -180,6 +188,7 @@ class PrometheusAdapter:
                 sample_days=self.settings.sample_days,
                 cpu_variance=0.18,
                 memory_variance=0.22,
+                memory_max_mib=620,
             ),
             DeploymentMetrics(
                 namespace="kube-system",
@@ -196,6 +205,7 @@ class PrometheusAdapter:
                 sample_days=self.settings.sample_days,
                 cpu_variance=0.1,
                 memory_variance=0.1,
+                memory_max_mib=180,
             ),
         ]
 

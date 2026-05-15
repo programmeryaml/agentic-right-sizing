@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 *.egg-info/
 .right-sizing-pr-body.md
+
+# Generated dashboard artifacts
+artifacts/dashboard/

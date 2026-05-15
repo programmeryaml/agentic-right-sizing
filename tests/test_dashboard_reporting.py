@@ -26,6 +26,12 @@ def _sample_report() -> DashboardReport:
             proposed_memory_limit_mib=615,
             cpu_p95_millicores=280,
             memory_p95_mib=300,
+            cpu_utilization_ratio=0.56,
+            memory_utilization_ratio=0.58,
+            waste_penalty=3.5,
+            saturation_penalty=0.0,
+            variance_penalty=2.0,
+            total_penalty=5.5,
         ),
         DashboardRecord(
             namespace="payments",
@@ -47,6 +53,12 @@ def _sample_report() -> DashboardReport:
             proposed_memory_limit_mib=768,
             cpu_p95_millicores=350,
             memory_p95_mib=430,
+            cpu_utilization_ratio=0.88,
+            memory_utilization_ratio=0.84,
+            waste_penalty=0.0,
+            saturation_penalty=0.0,
+            variance_penalty=1.6,
+            total_penalty=1.6,
         ),
     ]
     return DashboardReport(
@@ -65,9 +77,14 @@ def test_render_dashboard_html_contains_key_sections() -> None:
     html = render_dashboard_html(_sample_report())
 
     assert "Right-Sizing Dashboard" in html
+    assert "Strategy: legacy" in html
     assert "Cluster Condition + PR Changes" in html
+    assert "Score Legend" in html
+    assert "Penalty W/S/V/T" in html
+    assert "Severity" in html
     assert "rs-test-app" in html
     assert "payments-api" in html
+    assert "3.50/0.00/2.00/5.50" in html
 
 
 def test_write_dashboard_artifacts_creates_latest_and_history(tmp_path: Path) -> None:

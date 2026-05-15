@@ -18,6 +18,27 @@ The codebase follows a layered structure:
 - `src/workflows`: orchestration stages.
 - `src/app`: CLI entrypoint.
 
+## Product Requirements Document
+
+- Current-system C-level PRD: `docs/prd/current-system-prd.md`
+
+## Grading Score Transparency
+
+The scoring formula stays policy-safe and deterministic. Each deployment score uses:
+
+- Base score starts at 100.
+- Waste penalty when P95/request is below 0.5 for CPU or memory.
+- Saturation penalty when P95/request is above 1.0 for CPU or memory.
+- Variance penalty from CPU and memory usage variance.
+- Final score formula: `score = clamp(round(100 - total_penalty), 0, 100)`.
+- Grade thresholds: `A>=90, B>=80, C>=70, D>=60, F<60`.
+
+You can inspect score breakdown in:
+
+- CLI run output (`python3 -m src.app.cli --dry-run`)
+- PR body under each deployment in `Score Breakdown`
+- Dashboard HTML/JSON (`artifacts/dashboard/latest.html` and `artifacts/dashboard/latest.json`)
+
 ## Quickstart
 
 1. Install dependencies:
@@ -30,6 +51,12 @@ python3 -m pip install -e '.[dev]'
 
 ```bash
 python3 -m src.app.cli --dry-run
+```
+
+2a. Dry-run with KRR-compatible strategy mode:
+
+```bash
+python3 -m src.app.cli --dry-run --strategy krr-simple
 ```
 
 3. Run against a real cluster (OrbStack Kubernetes):

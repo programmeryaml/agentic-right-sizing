@@ -13,7 +13,8 @@ from src.adapters.github_adapter import GitHubAdapter
 from src.adapters.kubernetes_adapter import KubernetesAdapter, KubernetesSettings
 from src.adapters.kustomize_adapter import KustomizeAdapter
 from src.adapters.prometheus_adapter import PrometheusAdapter, PrometheusSettings
-from src.domain.models import DashboardReport, Policy, PolicyConfig
+from src.domain.models import DashboardReport, Policy, PolicyConfig, StrategyMode
+from src.domain.scoring_service import score_breakdown_lines
 from src.reporting.dashboard import write_dashboard_artifacts
 from src.workflows.right_sizing_workflow import RightSizingWorkflow
 
@@ -46,6 +47,41 @@ def _parse_args() -> argparse.Namespace:
         default=14,
         type=int,
         help="Number of lookback days represented by metrics",
+    )
+    parser.add_argument(
+        "--strategy",
+        choices=["legacy", "krr-simple"],
+        default="legacy",
+        help="Recommendation strategy mode",
+    )
+    parser.add_argument(
+        "--krr-cpu-min",
+        type=int,
+        default=10,
+        help="Minimum CPU request in millicores for krr-simple mode",
+    )
+    parser.add_argument(
+        "--krr-mem-min",
+        type=int,
+        default=100,
+        help="Minimum memory request in MiB for krr-simple mode",
+    )
+    parser.add_argument(
+        "--krr-memory-buffer-percent",
+        type=int,
+        default=15,
+        help="Memory buffer percent for krr-simple mode",
+    )
+    parser.add_argument(
+        "--krr-points-required",
+        type=int,
+        default=100,
+        help="Minimum data points required for krr-simple mode",
+    )
+    parser.add_argument(
+        "--krr-allow-hpa",
+        action="store_true",
+        help="Allow krr-simple recommendations when HPA is enabled",
     )
     parser.add_argument(
         "--kube-context",
@@ -113,6 +149,7 @@ def _resolve_allowed_repos(cli_repos: list[str]) -> list[str]:
 
 def main() -> None:
     args = _parse_args()
+    strategy_mode = cast(StrategyMode, args.strategy)
     policy = _load_policy(args.policy)
     repo_path = Path.cwd()
     manifest_root = Path(args.manifest_root)
@@ -137,6 +174,12 @@ def main() -> None:
         prometheus=prometheus,
         kustomize=kustomize,
         github=github,
+        strategy_mode=strategy_mode,
+        cpu_min_millicores=args.krr_cpu_min,
+        memory_min_mib=args.krr_mem_min,
+        memory_buffer_percent=args.krr_memory_buffer_percent,
+        points_required=args.krr_points_required,
+        allow_hpa=args.krr_allow_hpa,
     )
 
     output = workflow.run(use_cluster=args.real_cluster)
@@ -149,6 +192,21 @@ def main() -> None:
 
     print("Run summary:")
     print(json.dumps(summary, indent=2))
+    print(
+        "Strategy: "
+        f"{output.strategy_mode}; "
+        f"aggregate score={output.aggregate_score}/100 ({output.aggregate_grade})"
+    )
+
+    print("\nScore breakdown by deployment:")
+    for key in sorted(output.scores.keys()):
+        score = output.scores[key]
+        print(
+            f"- {key}: grade={score.grade}, "
+            f"score={score.score}/100, confidence={score.confidence}"
+        )
+        for breakdown_line in score_breakdown_lines(score):
+            print(f"  - {breakdown_line}")
 
     changed = [r for r in output.recommendations if r.apply_change]
     pr_url: str | None = None
@@ -190,6 +248,7 @@ def main() -> None:
         allowed_repos=allowed_repos,
         pr_url=pr_url,
         records=output.dashboard_records,
+        strategy_mode=output.strategy_mode,
     )
     latest_html, history_html = write_dashboard_artifacts(report=report, output_dir=dashboard_dir)
     print(f"Dashboard latest: {latest_html}")
